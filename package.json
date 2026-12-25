@@ -1,0 +1,11 @@
+{
+  "name": "al-haris-telegram-bot",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Pure PHP 8.2+ Telegram Group Management & AI Protection Bot (no web UI).",
+  "scripts": {
+    "dev": "node -e \"require('http').createServer((_,r)=>{r.writeHead(200,{'Content-Type':'text/plain; charset=utf-8'});r.end('Al-Haris PHP Telegram Bot (no web UI). Upload these PHP files to a PHP 8.2+ / MySQL host and run: composer install --no-dev, php migrate.php, php webhook.php, cron worker.php\\n');}).listen(Number(process.env.PORT||3000),'0.0.0.0');\"",
+    "build": "node -e \"console.log('Pure PHP package: no JS/UI build required.');\"",
+    "lint": "node -e \"const fs=require('fs');const env=fs.readFileSync('.env.example','utf8');for(const[i,l]of env.split(/\\r?\\n/).entries()){const t=l.trim();if(!t||t.startsWith('#')||!t.includes('='))continue;const v=t.slice(t.indexOf('=')+1).trim();const q=(v.startsWith('\\\"')&&v.endsWith('\\\"')&&v.length>=2)||(v.startsWith('\\'')&&v.endsWith('\\'')&&v.length>=2);if(!q&&/\\s/.test(v))throw new Error('.env.example line '+(i+1)+' has unquoted whitespace');}console.log('PHP package check OK (run php tests/run.php on PHP 8.2+ host).');\""
+  }
+}

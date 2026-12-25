@@ -1,0 +1,140 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Middleware;
+
+use App\Database\Database;
+use App\Languages\Translator;
+use App\Security\Authorization;
+use App\Telegram\BotApi;
+use App\Telegram\InlineKeyboard;
+
+/**
+ * Enforces Mandatory Subscription before allowing ANY protected private bot feature.
+ * Only channels/groups verified with bot_is_admin = 1 are active requirements.
+ */
+final class MandatorySubMiddleware
+{
+    private Database $db;
+    private BotApi $api;
+    private Authorization $auth;
+    private Translator $translator;
+
+    public function __construct(Database $db, BotApi $api, Authorization $auth, Translator $translator)
+    {
+        $this->db = $db;
+        $this->api = $api;
+        $this->auth = $auth;
+        $this->translator = $translator;
+    }
+
+    public function isEnabled(): bool
+    {
+        return (bool) $this->db->scalar(
+            "SELECT `setting_value` FROM `bot_settings` WHERE `setting_key` = 'mandatory_sub_enabled'"
+        );
+    }
+
+    /**
+     * @return array<int, array<string, mixed>>
+     */
+    public function activeSources(): array
+    {
+        return $this->db->fetchAll("
+            SELECT * FROM `mandatory_subscriptions`
+            WHERE `is_active` = 1
+              AND (`source_type` = 'website' OR (`bot_is_admin` = 1 AND `is_verified` = 1 AND `chat_id` IS NOT NULL))
+            ORDER BY `sort_order` ASC, `id` ASC
+        ");
+    }
+
+    /**
+     * @return array{passed: bool, missing: array<int, array<string, mixed>>, api_errors: int}
+     */
+    public function checkUser(int $userId): array
+    {
+        // Explicit super-admin exemption
+        if ($this->auth->isSuperAdmin($userId)) {
+            return ['passed' => true, 'missing' => [], 'api_errors' => 0];
+        }
+        if (!$this->isEnabled()) {
+            return ['passed' => true, 'missing' => [], 'api_errors' => 0];
+        }
+
+        $sources = $this->activeSources();
+        if ($sources === []) {
+            return ['passed' => true, 'missing' => [], 'api_errors' => 0];
+        }
+
+        $missing = [];
+        $apiErrors = 0;
+
+        foreach ($sources as $src) {
+            if ($src['source_type'] === 'website') {
+                // External websites cannot be cryptographically queried via Telegram API;
+                // present them as informational join buttons without falsely claiming verified membership.
+                continue;
+            }
+            $chatId = (int) $src['chat_id'];
+            $res = $this->api->getChatMember($chatId, $userId);
+            if (!$res['ok'] || !is_array($res['result'])) {
+                $apiErrors++;
+                $missing[] = $src;
+                continue;
+            }
+            $status = (string) ($res['result']['status'] ?? '');
+            $isMember = in_array($status, ['creator', 'administrator', 'member'], true)
+                || ($status === 'restricted' && !empty($res['result']['is_member']));
+
+            if (!$isMember) {
+                $missing[] = $src;
+            }
+        }
+
+        return [
+            'passed' => $missing === [],
+            'missing' => $missing,
+            'api_errors' => $apiErrors,
+        ];
+    }
+
+    /**
+     * @param array<int, array<string, mixed>> $missing
+     */
+    public function sendGate(int $userId, string $lang, array $missing, ?int $editMessageId = null): void
+    {
+        $customJson = (string) ($this->db->scalar(
+            "SELECT `setting_value` FROM `bot_settings` WHERE `setting_key` = 'mandatory_sub_message_json'"
+        ) ?: '{}');
+        $custom = json_decode($customJson, true);
+        $text = (is_array($custom) && !empty($custom[$lang]))
+            ? (string) $custom[$lang]
+            : $this->translator->get('msub.gate_text', [], $lang);
+
+        $kb = InlineKeyboard::make();
+        // Include website join buttons if configured
+        foreach ($this->activeSources() as $src) {
+            if ($src['source_type'] === 'website' && !empty($src['invite_url'])) {
+                $kb->row(InlineKeyboard::url('🌐 ' . (string) $src['title'], (string) $src['invite_url']));
+            }
+        }
+        foreach ($missing as $src) {
+            $url = (string) ($src['invite_url'] ?? '');
+            if ($url === '' && !empty($src['username'])) {
+                $url = 'https://t.me/' . ltrim((string) $src['username'], '@');
+            }
+            if ($url !== '') {
+                $icon = $src['source_type'] === 'group' ? '👥 ' : '📢 ';
+                $kb->row(InlineKeyboard::url($icon . (string) ($src['title'] ?: $src['username']), $url));
+            }
+        }
+        $kb->row(InlineKeyboard::callback($this->translator->get('msub.verify_btn', [], $lang), 'msub:verify'));
+
+        if ($editMessageId !== null) {
+            $this->api->editMessageText($userId, $editMessageId, $text, $kb->toArray());
+        } else {
+            $this->api->sendMessage($userId, $text, $kb->toArray());
+        }
+    }
+}

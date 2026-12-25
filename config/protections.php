@@ -1,0 +1,63 @@
+<?php
+
+declare(strict_types=1);
+
+return [
+    'categories' => [
+        'captcha',
+        'antispam',
+        'antiflood',
+        'antiraid',
+        'links',
+        'media',
+        'profanity',
+        'account',
+        'permissions',
+        'advanced',
+    ],
+    'defaults' => [
+        'captcha_timeout_seconds' => 120,
+        'captcha_max_attempts' => 3,
+        'flood_max_messages' => 7,
+        'flood_window_seconds' => 10,
+        'flood_mute_seconds' => 600,
+        'spam_duplicate_count' => 2,
+        'spam_window_seconds' => 30,
+        'spam_max_warnings' => 3,
+        'raid_join_threshold' => 10,
+        'raid_window_seconds' => 30,
+        'raid_baseline_multiplier' => 3.0,
+        'raid_lockdown_seconds' => 600,
+        'max_mentions' => 5,
+        'max_repeated_chars' => 8,
+        'max_emojis' => 15,
+        'profanity_max_warnings' => 3,
+        'profanity_mute_seconds' => 3600,
+    ],
+    'url_shorteners' => [
+        'bit.ly', 'tinyurl.com', 't.co', 'goo.gl', 'ow.ly', 'is.gd',
+        'buff.ly', 'shorturl.at', 'rebrand.ly', 'cutt.ly', 'rb.gy',
+        'tiny.cc', 'lnkd.in', 'soo.gd', 's2r.co', 'bl.ink',
+    ],
+    'media_types' => [
+        'photo',
+        'video',
+        'animation',
+        'sticker',
+        'document',
+        'audio',
+        'voice',
+        'video_note',
+        'contact',
+        'location',
+        'poll',
+    ],
+    'captcha_modes' => [
+        'math',
+        'digits',
+        'text',
+        'button',
+        'multiple_choice',
+        'custom_question',
+    ],
+];
