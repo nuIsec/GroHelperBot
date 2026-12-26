@@ -37,7 +37,7 @@ final class AIManager
      *
      * @return array{ok: bool, id: int|null, last4: string|null, error: string|null}
      */
-    public function addUserKey(int $ownerUserId, string $providerCode, string $plainKey, string $label = '', ?string $model = null, bool $testFirst = true): array
+    public function addUserKey(int $ownerUserId, string $providerCode, string $plainKey, string $label = '', ?string $model = null, bool $testFirst = true, ?int $forcedTestOk = null): array
     {
         $providerCode = strtolower(trim($providerCode));
         if (!isset($this->providers[$providerCode])) {
@@ -48,7 +48,7 @@ final class AIManager
             return ['ok' => false, 'id' => null, 'last4' => null, 'error' => 'API key looks too short'];
         }
 
-        $testOk = null;
+        $testOk = $forcedTestOk;
         if ($testFirst) {
             $test = $this->providers[$providerCode]->testKey($plainKey, (string) ($model ?? ''));
             $testOk = $test['ok'] ? 1 : 0;
@@ -129,7 +129,7 @@ final class AIManager
         });
     }
 
-    /** @return array{ok: bool, error: string|null, model: string} */
+    /** @return array{ok: bool, error: string|null, model: string, latency_ms: int} */
     public function testUserKey(int $ownerUserId, int $keyId): array
     {
         $row = $this->db->fetchOne(
@@ -137,11 +137,11 @@ final class AIManager
             [$keyId, $ownerUserId]
         );
         if ($row === null) {
-            return ['ok' => false, 'error' => 'Key not found', 'model' => ''];
+            return ['ok' => false, 'error' => 'Key not found', 'model' => '', 'latency_ms' => 0];
         }
         $provider = $this->providers[(string) $row['provider_code']] ?? null;
         if ($provider === null) {
-            return ['ok' => false, 'error' => 'Provider unavailable', 'model' => ''];
+            return ['ok' => false, 'error' => 'Provider unavailable', 'model' => '', 'latency_ms' => 0];
         }
         $plain = $this->encryption->decrypt((string) $row['encrypted_key'], (string) $row['key_iv'], (string) $row['key_tag']);
         $res = $provider->testKey($plain, (string) ($row['preferred_model'] ?? ''));
@@ -151,6 +151,142 @@ final class AIManager
             [$res['ok'] ? 1 : 0, $res['ok'] ? 1 : 0, $keyId]
         );
         return $res;
+    }
+
+    /**
+     * Encrypt a draft API key temporarily while the user picks and tests a model.
+     *
+     * @return array{ciphertext: string, iv: string, tag: string, last4: string}
+     */
+    public function encryptDraft(string $plainKey): array
+    {
+        return $this->encryption->encrypt(trim($plainKey));
+    }
+
+    /**
+     * @param array<string, mixed> $enc
+     */
+    public function decryptDraft(array $enc): string
+    {
+        return $this->encryption->decrypt(
+            (string) ($enc['ciphertext'] ?? ''),
+            (string) ($enc['iv'] ?? ''),
+            (string) ($enc['tag'] ?? '')
+        );
+    }
+
+    /**
+     * Fetch live available models from a provider API using a plaintext draft key.
+     *
+     * @return array{ok: bool, models: string[], error: string|null}
+     */
+    public function listModelsForDraft(string $providerCode, string $plainKey): array
+    {
+        $providerCode = strtolower(trim($providerCode));
+        $provider = $this->providers[$providerCode] ?? null;
+        if ($provider === null) {
+            return ['ok' => false, 'models' => [], 'error' => 'Unsupported provider'];
+        }
+        $plainKey = trim($plainKey);
+        if (strlen($plainKey) < 12) {
+            return ['ok' => false, 'models' => [], 'error' => 'API key looks too short'];
+        }
+        return $provider->listModels($plainKey, min(15, $this->timeout));
+    }
+
+    /**
+     * Test a specific model with a draft API key before saving it.
+     *
+     * @return array{ok: bool, error: string|null, model: string, latency_ms: int}
+     */
+    public function testDraftKey(string $providerCode, string $plainKey, string $model): array
+    {
+        $providerCode = strtolower(trim($providerCode));
+        $provider = $this->providers[$providerCode] ?? null;
+        if ($provider === null) {
+            return ['ok' => false, 'error' => 'Unsupported provider', 'model' => $model, 'latency_ms' => 0];
+        }
+        return $provider->testKey(trim($plainKey), trim($model));
+    }
+
+    /**
+     * Fetch live available models for an existing saved user key (owner-isolated).
+     *
+     * @return array{ok: bool, models: string[], provider: string, current_model: string, error: string|null}
+     */
+    public function listModelsForKey(int $ownerUserId, int $keyId): array
+    {
+        $row = $this->db->fetchOne(
+            "SELECT * FROM `ai_api_keys` WHERE `id` = ? AND `owner_user_id` = ?",
+            [$keyId, $ownerUserId]
+        );
+        if ($row === null) {
+            return ['ok' => false, 'models' => [], 'provider' => '', 'current_model' => '', 'error' => 'Key not found'];
+        }
+        $providerCode = (string) $row['provider_code'];
+        $provider = $this->providers[$providerCode] ?? null;
+        if ($provider === null) {
+            return ['ok' => false, 'models' => [], 'provider' => $providerCode, 'current_model' => (string) ($row['preferred_model'] ?? ''), 'error' => 'Provider unavailable'];
+        }
+        $plain = $this->encryption->decrypt((string) $row['encrypted_key'], (string) $row['key_iv'], (string) $row['key_tag']);
+        $res = $provider->listModels($plain, min(15, $this->timeout));
+        return [
+            'ok' => $res['ok'],
+            'models' => $res['models'],
+            'provider' => $providerCode,
+            'current_model' => (string) ($row['preferred_model'] ?? ''),
+            'error' => $res['error'],
+        ];
+    }
+
+    /**
+     * Update preferred model for a saved key, optionally testing it first.
+     *
+     * @return array{ok: bool, error: string|null, model: string, latency_ms: int}
+     */
+    public function updateUserKeyModel(int $ownerUserId, int $keyId, string $model, bool $testFirst = true): array
+    {
+        $model = mb_substr(trim($model), 0, 120);
+        if ($model === '') {
+            return ['ok' => false, 'error' => 'Model name cannot be empty', 'model' => '', 'latency_ms' => 0];
+        }
+        $row = $this->db->fetchOne(
+            "SELECT * FROM `ai_api_keys` WHERE `id` = ? AND `owner_user_id` = ?",
+            [$keyId, $ownerUserId]
+        );
+        if ($row === null) {
+            return ['ok' => false, 'error' => 'Key not found', 'model' => $model, 'latency_ms' => 0];
+        }
+        $provider = $this->providers[(string) $row['provider_code']] ?? null;
+        if ($provider === null) {
+            return ['ok' => false, 'error' => 'Provider unavailable', 'model' => $model, 'latency_ms' => 0];
+        }
+
+        $latency = 0;
+        if ($testFirst) {
+            $plain = $this->encryption->decrypt((string) $row['encrypted_key'], (string) $row['key_iv'], (string) $row['key_tag']);
+            $test = $provider->testKey($plain, $model);
+            $latency = $test['latency_ms'];
+            if (!$test['ok']) {
+                return ['ok' => false, 'error' => $test['error'] ?? 'Model test failed', 'model' => $model, 'latency_ms' => $latency];
+            }
+        }
+
+        $this->db->execute(
+            "UPDATE `ai_api_keys` SET `preferred_model` = ?, `last_tested_at` = UTC_TIMESTAMP(), `last_test_ok` = ?, `failure_count` = 0 WHERE `id` = ? AND `owner_user_id` = ?",
+            [$model, $testFirst ? 1 : 1, $keyId, $ownerUserId]
+        );
+        return ['ok' => true, 'error' => null, 'model' => $model, 'latency_ms' => $latency];
+    }
+
+    /**
+     * Save a draft key that was already verified (or user explicitly chose to save without passing test).
+     *
+     * @return array{ok: bool, id: int|null, last4: string|null, error: string|null}
+     */
+    public function saveVerifiedUserKey(int $ownerUserId, string $providerCode, string $plainKey, string $model, int $testOk = 1): array
+    {
+        return $this->addUserKey($ownerUserId, $providerCode, $plainKey, '', $model, false, $testOk);
     }
 
     /**

@@ -18,7 +18,7 @@ return [
         ");
 
         $seedProviders = [
-            ['gemini', 'Google Gemini', 'https://generativelanguage.googleapis.com/v1beta', 'gemini-2.5-flash'],
+            ['gemini', 'Google Gemini', 'https://generativelanguage.googleapis.com/v1beta', 'gemini-3.5-flash-lite'],
             ['groq', 'Groq', 'https://api.groq.com/openai/v1', 'llama-3.3-70b-versatile'],
             ['openrouter', 'OpenRouter', 'https://openrouter.ai/api/v1', 'openai/gpt-4o-mini'],
         ];

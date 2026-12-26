@@ -306,17 +306,17 @@ final class GroupPanel
                 InlineKeyboard::callback($flag($inter['enabled'] ?? 0) . ' ' . $this->translator->get('ai.btn_social', [], $lang), "aitog:{$chatId}:social")
             )
             ->row(
-                InlineKeyboard::callback(($mode === 'autonomous' ? '• ' : '') . 'A: Auto', "aimode:{$chatId}:autonomous"),
-                InlineKeyboard::callback(($mode === 'admin_only' ? '• ' : '') . 'B: Admin', "aimode:{$chatId}:admin_only")
+                InlineKeyboard::callback(($mode === 'autonomous' ? '✅ ' : '▫️ ') . 'Auto', "aimode:{$chatId}:autonomous"),
+                InlineKeyboard::callback(($mode === 'admin_only' ? '✅ ' : '▫️ ') . 'Admin', "aimode:{$chatId}:admin_only")
             )
             ->row(
-                InlineKeyboard::callback(($mode === 'selected_mods' ? '• ' : '') . 'C: Mods', "aimode:{$chatId}:selected_mods"),
-                InlineKeyboard::callback(($mode === 'hybrid' ? '• ' : '') . 'D: Hybrid', "aimode:{$chatId}:hybrid")
+                InlineKeyboard::callback(($mode === 'selected_mods' ? '✅ ' : '▫️ ') . 'Mods', "aimode:{$chatId}:selected_mods"),
+                InlineKeyboard::callback(($mode === 'hybrid' ? '✅ ' : '▫️ ') . 'Hybrid', "aimode:{$chatId}:hybrid")
             )
             ->row(
-                InlineKeyboard::callback(($provider === 'gemini' ? '• ' : '') . 'Gemini', "aiprov:{$chatId}:gemini"),
-                InlineKeyboard::callback(($provider === 'groq' ? '• ' : '') . 'Groq', "aiprov:{$chatId}:groq"),
-                InlineKeyboard::callback(($provider === 'openrouter' ? '• ' : '') . 'OpenRouter', "aiprov:{$chatId}:openrouter")
+                InlineKeyboard::callback(($provider === 'gemini' ? '✅ ' : '▫️ ') . 'Gemini', "aiprov:{$chatId}:gemini"),
+                InlineKeyboard::callback(($provider === 'groq' ? '✅ ' : '▫️ ') . 'Groq', "aiprov:{$chatId}:groq"),
+                InlineKeyboard::callback(($provider === 'openrouter' ? '✅ ' : '▫️ ') . 'OpenRouter', "aiprov:{$chatId}:openrouter")
             )
             ->row(
                 InlineKeyboard::callback($flag($cfg['delete_target_message'] ?? 1) . ' ' . $this->translator->get('ai.btn_del_target', [], $lang), "aitog:{$chatId}:delete_target_message"),

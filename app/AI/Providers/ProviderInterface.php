@@ -21,7 +21,14 @@ interface ProviderInterface
     ): array;
 
     /**
-     * @return array{ok: bool, error: string|null, model: string}
+     * @return array{ok: bool, error: string|null, model: string, latency_ms: int}
      */
     public function testKey(string $apiKey, string $model): array;
+
+    /**
+     * Dynamically fetch available text/chat models for this API key.
+     *
+     * @return array{ok: bool, models: string[], error: string|null}
+     */
+    public function listModels(string $apiKey, int $timeout = 15): array;
 }

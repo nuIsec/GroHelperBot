@@ -12,11 +12,11 @@ return [
             'enabled' => filter_var($_ENV['GEMINI_ENABLED'] ?? true, FILTER_VALIDATE_BOOL),
             'label' => 'Google Gemini',
             'api_base' => rtrim((string) ($_ENV['GEMINI_API_BASE'] ?? 'https://generativelanguage.googleapis.com/v1beta'), '/'),
-            'default_model' => (string) ($_ENV['GEMINI_DEFAULT_MODEL'] ?? 'gemini-2.5-flash'),
+            'default_model' => (string) ($_ENV['GEMINI_DEFAULT_MODEL'] ?? 'gemini-3.5-flash-lite'),
             'suggested_models' => [
-                'gemini-2.5-flash',
+                'gemini-3.5-flash-lite',
+                'gemini-2.5-flash-lite',
                 'gemini-2.5-pro',
-                'gemini-2.0-flash',
             ],
         ],
         'groq' => [
@@ -27,7 +27,6 @@ return [
             'suggested_models' => [
                 'llama-3.3-70b-versatile',
                 'llama-3.1-8b-instant',
-                'qwen-qwq-32b',
             ],
         ],
         'openrouter' => [
@@ -38,9 +37,8 @@ return [
             'app_title' => (string) ($_ENV['OPENROUTER_APP_TITLE'] ?? 'Al-Haris Telegram Bot'),
             'suggested_models' => [
                 'openai/gpt-4o-mini',
-                'google/gemini-2.5-flash',
-                'anthropic/claude-3.5-haiku',
                 'meta-llama/llama-3.3-70b-instruct',
+                'google/gemini-2.5-flash-lite',
             ],
         ],
     ],

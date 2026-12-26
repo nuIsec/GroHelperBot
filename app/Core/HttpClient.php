@@ -127,4 +127,15 @@ final class HttpClient
         $encoded = json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         return $this->request('POST', $url, $encoded !== false ? $encoded : '{}', $headers, $timeout, $maxRetries);
     }
+
+    /**
+     * @param string[] $headers
+     * @return array{status: int, body: string, json: array<string, mixed>|null, error: string|null, retry_after: int|null}
+     */
+    public function getJson(string $url, array $headers = [], int $timeout = 15, int $maxRetries = 1): array
+    {
+        $headers[] = 'Accept: application/json';
+        return $this->request('GET', $url, null, $headers, $timeout, $maxRetries);
+    }
 }
+

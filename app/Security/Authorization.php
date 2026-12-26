@@ -206,11 +206,11 @@ final class Authorization
     {
         if ($this->isSuperAdmin($userId)) {
             return $this->db->fetchAll(
-                "SELECT `chat_id`, `title`, `username`, `language`, `bot_is_admin`, `member_count` FROM `groups` WHERE `is_active` = 1 ORDER BY `title` ASC"
+                "SELECT `chat_id`, `title`, `username`, `chat_type`, `language`, `bot_is_admin`, `member_count` FROM `groups` WHERE `is_active` = 1 ORDER BY `title` ASC"
             );
         }
         return $this->db->fetchAll("
-            SELECT DISTINCT g.`chat_id`, g.`title`, g.`username`, g.`language`, g.`bot_is_admin`, g.`member_count`
+            SELECT DISTINCT g.`chat_id`, g.`title`, g.`username`, g.`chat_type`, g.`language`, g.`bot_is_admin`, g.`member_count`
             FROM `groups` g
             LEFT JOIN `group_admins` ga ON ga.`chat_id` = g.`chat_id` AND ga.`user_id` = ?
             LEFT JOIN `group_moderators` gm ON gm.`chat_id` = g.`chat_id` AND gm.`user_id` = ? AND gm.`can_edit_settings` = 1

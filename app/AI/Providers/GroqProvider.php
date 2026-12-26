@@ -69,7 +69,68 @@ final class GroqProvider implements ProviderInterface
     public function testKey(string $apiKey, string $model): array
     {
         $useModel = trim($model) !== '' ? trim($model) : $this->defaultModel;
-        $r = $this->complete($apiKey, $useModel, 'Reply with OK only.', 'Ping', false, 12);
-        return ['ok' => $r['ok'], 'error' => $r['error'], 'model' => $useModel];
+        $r = $this->complete($apiKey, $useModel, 'Reply with OK only.', 'Ping', false, 15);
+        return ['ok' => $r['ok'], 'error' => $r['error'], 'model' => $useModel, 'latency_ms' => $r['latency_ms']];
+    }
+
+    public function listModels(string $apiKey, int $timeout = 15): array
+    {
+        SecretMasker::register($apiKey);
+        $url = $this->apiBase . '/models';
+        $res = $this->http->getJson($url, ['Authorization: Bearer ' . $apiKey], $timeout, 1);
+
+        if ($res['status'] !== 200 || !is_array($res['json'])) {
+            $err = is_array($res['json']) && isset($res['json']['error']['message'])
+                ? SecretMasker::mask((string) $res['json']['error']['message'])
+                : ($res['error'] ?? 'Failed to fetch Groq models');
+            return ['ok' => false, 'models' => [], 'error' => $err];
+        }
+
+        $items = $res['json']['data'] ?? [];
+        if (!is_array($items)) {
+            return ['ok' => false, 'models' => [], 'error' => 'Invalid Groq models response'];
+        }
+
+        $models = [];
+        foreach ($items as $item) {
+            if (!is_array($item)) {
+                continue;
+            }
+            $id = (string) ($item['id'] ?? '');
+            if ($id === '' || (isset($item['active']) && $item['active'] === false)) {
+                continue;
+            }
+            // Skip audio transcription, TTS, safeguard/prompt-guard, or compound non-standard models
+            if (preg_match('/(whisper|playai|tts|guard|distil-whisper|orpheus)/i', $id) === 1) {
+                continue;
+            }
+            $models[] = $id;
+        }
+
+        $models = array_values(array_unique($models));
+        usort($models, static function (string $a, string $b): int {
+            $score = static function (string $m): int {
+                $s = 50;
+                if (str_contains($m, 'llama-3.3-70b')) {
+                    $s -= 30;
+                } elseif (str_contains($m, 'llama-3.1-8b') || str_contains($m, 'llama-4')) {
+                    $s -= 25;
+                } elseif (str_contains($m, 'qwen') || str_contains($m, 'gemma') || str_contains($m, 'gpt-oss')) {
+                    $s -= 15;
+                } elseif (str_contains($m, 'llama')) {
+                    $s -= 10;
+                }
+                return $s;
+            };
+            $sa = $score($a);
+            $sb = $score($b);
+            return $sa !== $sb ? $sa <=> $sb : strcmp($a, $b);
+        });
+
+        if ($models === []) {
+            return ['ok' => false, 'models' => [], 'error' => 'No active chat models available for this Groq key'];
+        }
+
+        return ['ok' => true, 'models' => array_slice($models, 0, 40), 'error' => null];
     }
 }

@@ -319,6 +319,57 @@ final class BotApi
         return $this->call('editMessageCaption', $params);
     }
 
+    /**
+     * Safely edits either a text message or a photo/media caption message.
+     * Prevents frozen inline buttons when navigating away from /start photo screens.
+     *
+     * @param array<string, mixed>|null $replyMarkup
+     * @return array<string, mixed>
+     */
+    public function smartEdit(int|string $chatId, int $messageId, string $text, ?array $replyMarkup = null, ?string $parseMode = 'HTML'): array
+    {
+        $res = $this->editMessageText($chatId, $messageId, $text, $replyMarkup, $parseMode);
+        if ($res['ok']) {
+            return $res;
+        }
+
+        $desc = strtolower((string) ($res['description'] ?? ''));
+
+        // Content is identical — treat as success so no error or duplicate message appears
+        if (str_contains($desc, 'message is not modified')) {
+            return array_merge($res, ['ok' => true]);
+        }
+
+        // Message is a photo/media message (e.g., /start with welcome image)
+        if (str_contains($desc, 'no text in the message to edit')) {
+            if (mb_strlen(strip_tags($text)) <= 1020) {
+                $capRes = $this->editMessageCaption($chatId, $messageId, $text, $replyMarkup, $parseMode);
+                if ($capRes['ok']) {
+                    return $capRes;
+                }
+                $capDesc = strtolower((string) ($capRes['description'] ?? ''));
+                if (str_contains($capDesc, 'message is not modified')) {
+                    return array_merge($capRes, ['ok' => true]);
+                }
+            }
+            // Replace photo message with a clean text message if caption exceeds 1024 chars or caption edit failed
+            $this->deleteMessage($chatId, $messageId);
+            return $this->sendMessage($chatId, $text, $replyMarkup, $parseMode);
+        }
+
+        // Message was deleted or cannot be edited — send a fresh message so navigation continues seamlessly
+        if (
+            str_contains($desc, 'message to edit not found')
+            || str_contains($desc, "message can't be edited")
+            || str_contains($desc, 'message_id_invalid')
+        ) {
+            return $this->sendMessage($chatId, $text, $replyMarkup, $parseMode);
+        }
+
+        // Any other unexpected edit failure (e.g. HTML entity edge case): retry once safely as plain text or sendMessage
+        return $this->sendMessage($chatId, $text, $replyMarkup, $parseMode);
+    }
+
     public function answerCallbackQuery(string $callbackQueryId, string $text = '', bool $showAlert = false): array
     {
         $params = ['callback_query_id' => $callbackQueryId, 'show_alert' => $showAlert];

@@ -115,7 +115,7 @@ final class PrivateAssistant
             );
 
         if ($editMessageId !== null) {
-            $this->api->editMessageText($userId, $editMessageId, $text, $kb->toArray());
+            $this->api->smartEdit($userId, $editMessageId, $text, $kb->toArray());
         } else {
             $this->api->sendMessage($userId, $text, $kb->toArray());
         }
@@ -130,7 +130,7 @@ final class PrivateAssistant
     public function applyConfirmedChange(int $userId, int $chatId, array $payload, string $lang, int $messageId): void
     {
         if (!$this->auth->canEditGroupSettings($chatId, $userId)) {
-            $this->api->editMessageText($userId, $messageId, $this->translator->get('common.unauthorized', [], $lang));
+            $this->api->smartEdit($userId, $messageId, $this->translator->get('common.unauthorized', [], $lang));
             return;
         }
 
@@ -147,12 +147,12 @@ final class PrivateAssistant
                 default => false,
             };
         } catch (\Throwable $e) {
-            $this->api->editMessageText($userId, $messageId, $this->translator->get('ai.cfg_update_failed', ['error' => Translator::esc($e->getMessage())], $lang));
+            $this->api->smartEdit($userId, $messageId, $this->translator->get('ai.cfg_update_failed', ['error' => Translator::esc($e->getMessage())], $lang));
             return;
         }
 
         if (!$verified) {
-            $this->api->editMessageText($userId, $messageId, $this->translator->get('ai.cfg_update_failed', ['error' => 'Database verification mismatch'], $lang));
+            $this->api->smartEdit($userId, $messageId, $this->translator->get('ai.cfg_update_failed', ['error' => 'Database verification mismatch'], $lang));
             return;
         }
 
@@ -164,7 +164,7 @@ final class PrivateAssistant
             ->row(InlineKeyboard::callback($this->translator->get('prot.title', [], $lang), "grp:{$chatId}:prot"))
             ->backRow($this->translator->get('common.main_menu', [], $lang), 'nav:main');
 
-        $this->api->editMessageText(
+        $this->api->smartEdit(
             $userId,
             $messageId,
             $this->translator->get('ai.cfg_update_verified', [

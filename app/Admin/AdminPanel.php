@@ -57,8 +57,10 @@ final class AdminPanel
     public function mainMenu(string $lang): array
     {
         $s = $this->stats->globalStats();
-        $maint = $this->botSettings->isMaintenance() ? '🟡' : '🟢';
-        $msub = $this->botSettings->get('mandatory_sub_enabled', false) ? '✅' : '⛔';
+        $maintOn = $this->botSettings->isMaintenance();
+        $msubOn = (bool) $this->botSettings->get('mandatory_sub_enabled', false);
+        $maint = $maintOn ? '🟡' : '🟢';
+        $msub = $msubOn ? '✅' : '⛔';
 
         $text = $this->translator->get('admin.dashboard_header', [
             'users' => $s['total_users'],
@@ -72,31 +74,37 @@ final class AdminPanel
         ], $lang);
 
         $kb = InlineKeyboard::make()
+            // Section 1: Insights & Members
             ->row(
                 InlineKeyboard::callback($this->translator->get('admin.btn_stats', [], $lang), 'adm:stats'),
                 InlineKeyboard::callback($this->translator->get('admin.btn_users', [], $lang), 'adm:users:1')
             )
+            // Section 2: Growth & Messaging
             ->row(
                 InlineKeyboard::callback($this->translator->get('admin.btn_msub', [], $lang), 'adm:msub'),
                 InlineKeyboard::callback($this->translator->get('admin.btn_broadcast', [], $lang), 'adm:bc')
             )
+            // Section 3: Branding & Channels
             ->row(
-                InlineKeyboard::callback($this->translator->get('admin.btn_admins', [], $lang), 'adm:admins'),
-                InlineKeyboard::callback($this->translator->get('admin.btn_welcome', [], $lang), 'adm:welcome')
-            )
-            ->row(
-                InlineKeyboard::callback($this->translator->get('admin.btn_autoreply', [], $lang), 'adm:autoreply'),
+                InlineKeyboard::callback($this->translator->get('admin.btn_welcome', [], $lang), 'adm:welcome'),
                 InlineKeyboard::callback($this->translator->get('admin.btn_devch', [], $lang), 'adm:devch')
             )
+            // Section 4: Automation & Team
+            ->row(
+                InlineKeyboard::callback($this->translator->get('admin.btn_autoreply', [], $lang), 'adm:autoreply'),
+                InlineKeyboard::callback($this->translator->get('admin.btn_admins', [], $lang), 'adm:admins')
+            )
+            // Section 5: Monitoring Logs
+            ->row(
+                InlineKeyboard::callback($this->translator->get('admin.btn_logs', [], $lang), 'adm:logs'),
+                InlineKeyboard::callback($this->translator->get('admin.btn_errors', [], $lang), 'adm:errors')
+            )
+            // Section 6: System Controls
             ->row(
                 InlineKeyboard::callback($this->translator->get('admin.btn_settings', [], $lang), 'adm:settings'),
-                InlineKeyboard::callback($this->translator->get('admin.btn_logs', [], $lang), 'adm:logs')
+                InlineKeyboard::callback(($maintOn ? '✅ ' : '⛔ ') . $this->translator->get('admin.btn_maint', [], $lang), 'adm:toggle:maint')
             )
-            ->row(
-                InlineKeyboard::callback($this->translator->get('admin.btn_errors', [], $lang), 'adm:errors'),
-                InlineKeyboard::callback($this->translator->get('admin.btn_maint', [], $lang) . " {$maint}", 'adm:toggle:maint')
-            )
-            ->backRow($this->translator->get('common.back', [], $lang), 'nav:main');
+            ->backRow($this->translator->get('common.main_menu', [], $lang), 'nav:main');
 
         return ['text' => $text, 'markup' => $kb->toArray()];
     }
@@ -185,11 +193,12 @@ final class AdminPanel
 
         $lines = [
             $this->translator->get('admin.msub_title', ['state' => $enabled ? '✅' : '⛔'], $lang),
+            $this->translator->get('admin.msub_admin_note', [], $lang),
             '',
         ];
         $kb = InlineKeyboard::make()
             ->row(InlineKeyboard::callback(
-                $enabled ? $this->translator->get('admin.btn_msub_disable', [], $lang) : $this->translator->get('admin.btn_msub_enable', [], $lang),
+                ($enabled ? '✅ ' : '⛔ ') . $this->translator->get('admin.btn_msub_gate', [], $lang),
                 'adm:toggle:msub'
             ))
             ->row(
@@ -205,7 +214,7 @@ final class AdminPanel
             $id = (int) $src['id'];
             $icon = $src['source_type'] === 'website' ? '🌐' : ($src['source_type'] === 'group' ? '👥' : '📢');
             $badge = !empty($src['is_active']) ? '✅' : '⚠️';
-            $title = mb_substr((string) ($src['title'] ?: $src['username'] ?: $src['invite_url']), 0, 26);
+            $title = mb_substr((string) ($src['title'] ?: $src['username'] ?: $src['invite_url']), 0, 24);
             $lines[] = "{$badge} {$icon} <b>" . Translator::esc($title) . "</b>";
             $kb->row(
                 InlineKeyboard::callback("🔍 {$title}", "adm:msub_check:{$id}"),
@@ -264,7 +273,7 @@ final class AdminPanel
                 InlineKeyboard::callback($this->translator->get('admin.btn_w_upload_img', [], $lang), 'adm:w_upload')
             )
             ->row(
-                InlineKeyboard::callback($this->translator->get('admin.btn_w_toggle_img', [], $lang) . ($enabled ? ' ✅' : ' ⛔'), 'adm:w_toggle'),
+                InlineKeyboard::callback(($enabled ? '✅ ' : '⛔ ') . $this->translator->get('admin.btn_w_toggle_img', [], $lang), 'adm:w_toggle'),
                 InlineKeyboard::callback($this->translator->get('admin.btn_w_remove_img', [], $lang), 'adm:w_remove')
             )
             ->row(
@@ -288,7 +297,7 @@ final class AdminPanel
 
         $kb = InlineKeyboard::make()
             ->row(
-                InlineKeyboard::callback($this->translator->get('admin.btn_devch_toggle', [], $lang) . ($cfg['enabled'] ? ' ✅' : ' ⛔'), 'adm:devch_toggle'),
+                InlineKeyboard::callback(($cfg['enabled'] ? '✅ ' : '⛔ ') . $this->translator->get('admin.btn_devch_toggle', [], $lang), 'adm:devch_toggle'),
                 InlineKeyboard::callback($this->translator->get('admin.btn_devch_set', [], $lang), 'adm:devch_set')
             )
             ->row(InlineKeyboard::callback($this->translator->get('admin.btn_devch_remove', [], $lang), 'adm:devch_remove'));
@@ -388,9 +397,9 @@ final class AdminPanel
         ], $lang);
 
         $kb = InlineKeyboard::make()
-            ->row(InlineKeyboard::callback($this->translator->get('admin.btn_maint', [], $lang) . ($maint ? ' ✅' : ' ⛔'), 'adm:toggle:maint'))
-            ->row(InlineKeyboard::callback($this->translator->get('admin.btn_msub', [], $lang) . ($msub ? ' ✅' : ' ⛔'), 'adm:toggle:msub'))
-            ->row(InlineKeyboard::callback($this->translator->get('admin.btn_welcome', [], $lang) . ($wImg ? ' ✅' : ' ⛔'), 'adm:w_toggle'))
+            ->row(InlineKeyboard::callback(($maint ? '✅ ' : '⛔ ') . $this->translator->get('admin.btn_maint', [], $lang), 'adm:toggle:maint'))
+            ->row(InlineKeyboard::callback(($msub ? '✅ ' : '⛔ ') . $this->translator->get('admin.btn_msub_gate', [], $lang), 'adm:toggle:msub'))
+            ->row(InlineKeyboard::callback(($wImg ? '✅ ' : '⛔ ') . $this->translator->get('admin.btn_w_toggle_img', [], $lang), 'adm:w_toggle'))
             ->backRow($this->translator->get('common.back', [], $lang), 'adm:menu');
         return ['text' => $text, 'markup' => $kb->toArray()];
     }

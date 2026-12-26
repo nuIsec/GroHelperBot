@@ -39,10 +39,33 @@ final class AdvancedProtection
             if ($from !== null && !empty($settings['account_block_no_username']) && empty($from['username'])) {
                 return ['triggered' => true, 'rule' => 'account_no_username', 'action' => $acctAction, 'mute_seconds' => 0, 'reason' => 'no_username'];
             }
+            if ($from !== null && !empty($settings['account_block_bots']) && (!empty($from['is_bot']) || !empty($ctx->message['via_bot']))) {
+                return ['triggered' => true, 'rule' => 'account_bot', 'action' => $acctAction, 'mute_seconds' => 0, 'reason' => 'bot_blocked'];
+            }
             if ($from !== null && !empty($settings['account_block_suspicious_name'])) {
                 $name = trim((string) ($from['first_name'] ?? '') . ' ' . (string) ($from['last_name'] ?? ''));
                 if (preg_match('/(?:t\.me\/|http:\/\/|https:\/\/|@admin|support\s*bot)/i', $name) === 1) {
                     return ['triggered' => true, 'rule' => 'account_suspicious_name', 'action' => $acctAction, 'mute_seconds' => 0, 'reason' => 'suspicious_name'];
+                }
+            }
+        }
+
+        // 1b. New Member Permissions Window (independent toggle)
+        if (!empty($settings['permissions_enabled'])) {
+            $userId = $ctx->getUserId();
+            $windowSec = max(60, (int) ($settings['new_member_restrict_seconds'] ?? 3600));
+            if ($userId !== null && $this->isNewMember($chatId, $userId, $windowSec)) {
+                if (!empty($settings['new_member_block_forwards']) && $ctx->isForward()) {
+                    return ['triggered' => true, 'rule' => 'new_member_forward', 'action' => 'delete', 'mute_seconds' => 0, 'reason' => 'new_member_forward'];
+                }
+                if (!empty($settings['new_member_block_media']) && $ctx->getMediaType() !== null) {
+                    return ['triggered' => true, 'rule' => 'new_member_media', 'action' => 'delete', 'mute_seconds' => 0, 'reason' => 'new_member_media'];
+                }
+                if (!empty($settings['new_member_block_links'])) {
+                    $entities = EntityParser::extract($ctx->message);
+                    if ($entities['urls'] !== []) {
+                        return ['triggered' => true, 'rule' => 'new_member_link', 'action' => 'delete', 'mute_seconds' => 0, 'reason' => 'new_member_link'];
+                    }
                 }
             }
         }
@@ -99,5 +122,23 @@ final class AdvancedProtection
         }
 
         return null;
+    }
+
+    private function isNewMember(int $chatId, int $userId, int $windowSeconds): bool
+    {
+        $joinedAt = $this->db->scalar("
+            SELECT MAX(`created_at`) FROM `welcome_events_dedup`
+            WHERE `chat_id` = ? AND `user_id` = ? AND `event_type` = 'join'
+              AND `created_at` >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL ? SECOND)
+        ", [$chatId, $userId, $windowSeconds]);
+        if ($joinedAt !== false && $joinedAt !== null) {
+            return true;
+        }
+        $capAt = $this->db->scalar("
+            SELECT MAX(`created_at`) FROM `captcha_challenges`
+            WHERE `chat_id` = ? AND `user_id` = ?
+              AND `created_at` >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL ? SECOND)
+        ", [$chatId, $userId, $windowSeconds]);
+        return $capAt !== false && $capAt !== null;
     }
 }

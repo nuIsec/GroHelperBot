@@ -100,6 +100,12 @@ final class GroupHandler
         // 2. Service message cleanup (excluding join/leave handled by MembershipHandler)
         if ($ctx->isServiceMessage()) {
             $cleanup = (int) ($this->db->scalar("SELECT `delete_service_messages` FROM `group_settings` WHERE `chat_id` = ?", [$chatId]) ?: 0);
+            if ($cleanup === 0) {
+                $pRow = $this->db->fetchOne("SELECT `advanced_enabled`, `cleanup_service_messages` FROM `protection_settings` WHERE `chat_id` = ?", [$chatId]);
+                if ($pRow !== null && !empty($pRow['advanced_enabled']) && !empty($pRow['cleanup_service_messages'])) {
+                    $cleanup = 1;
+                }
+            }
             if ($cleanup === 1) {
                 $this->api->deleteMessage($chatId, $msgId);
             }

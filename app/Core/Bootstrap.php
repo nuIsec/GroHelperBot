@@ -180,7 +180,8 @@ final class Bootstrap
         $this->privateHandler = new PrivateHandler(
             $this->db, $this->api, $this->auth, $this->translator, $this->langResolver,
             $this->msub, $this->botSettings, $this->states, $adminPanel, $aiManager,
-            $assistant, $this->broadcasts, $profanity, $this->autoReplies, $this->stats
+            $assistant, $this->broadcasts, $profanity, $this->autoReplies, $this->stats,
+            $this->protSettings
         );
         $cmdSuppress = new GroupCommandSuppressionMiddleware($this->db, $this->api);
         $this->groupHandler = new GroupHandler(
@@ -188,7 +189,7 @@ final class Bootstrap
             $pipeline, $aiMod, $this->autoReplies, $social, $this->auth, $this->langResolver
         );
         $this->membershipHandler = new MembershipHandler(
-            $this->db, $this->api, $this->protSettings, $this->antiRaid, $this->captcha, $this->welcome, $this->langResolver
+            $this->db, $this->api, $this->protSettings, $this->antiRaid, $this->captcha, $this->welcome, $this->langResolver, $this->translator
         );
         $this->callbackHandler = new CallbackHandler(
             $this->db, $this->api, $this->auth, $this->callbacks, $this->translator, $this->langResolver,
